@@ -3,7 +3,7 @@
 </p>
 
 
-# 趣玩星球 FunPlanet (Flutter项目)
+# 趣玩星球 FunPlanet (Node.js+Flutter项目)
 
 原创作者：黄恒鑫
 
