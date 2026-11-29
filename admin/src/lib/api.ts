@@ -145,13 +145,6 @@ export const adminApi = {
     const qs = keyword ? `?keyword=${encodeURIComponent(keyword)}` : "";
     return request<{ comments: ModerationComment[] }>(`/moderation/comments${qs}`);
   },
-  moderationArtworks: (params?: { status?: string; keyword?: string }) => {
-    const q = new URLSearchParams();
-    if (params?.status) q.set("status", params.status);
-    if (params?.keyword) q.set("keyword", params.keyword);
-    const qs = q.toString();
-    return request<{ artworks: ModerationArtwork[] }>(`/moderation/artworks${qs ? `?${qs}` : ""}`);
-  },
   moderationReviews: (params?: { status?: string; keyword?: string }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
@@ -160,7 +153,7 @@ export const adminApi = {
     return request<{ reviews: ModerationReview[] }>(`/moderation/reviews${qs ? `?${qs}` : ""}`);
   },
   setModerationStatus: (
-    kind: "posts" | "artworks" | "reviews",
+    kind: "posts" | "reviews",
     id: string,
     status: "visible" | "hidden",
   ) =>
@@ -168,7 +161,7 @@ export const adminApi = {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
-  deleteModeration: (kind: "posts" | "comments" | "artworks" | "reviews", id: string) =>
+  deleteModeration: (kind: "posts" | "comments" | "reviews", id: string) =>
     request<{ deleted: boolean }>(`/moderation/${kind}/${id}`, { method: "DELETE" }),
   updateAfterSaleStatus: (id: string, body: { status: string; adminNote?: string }) =>
     request(`/after-sales/${id}/status`, { method: "PATCH", body: JSON.stringify(body) }),
@@ -565,16 +558,6 @@ export interface ModerationComment {
   content: string;
   postContent: string;
   replyToUserName: string;
-  date: string;
-}
-
-export interface ModerationArtwork {
-  id: string;
-  author: string;
-  prompt: string;
-  style: string;
-  image: string;
-  status: string;
   date: string;
 }
 

@@ -103,20 +103,23 @@ class OrderProvider extends ChangeNotifier {
 
   Future<List<Map<String, dynamic>>> fetchActiveThresholds() => _api.fetchActiveThresholds();
 
-  Future<Order> checkoutFromCart(CartProvider cart, {String? couponTemplateId, String? addressId}) async {
+  // payNow 透传给服务端：true = 下单即付（直接 paid）；false = 只生成
+  // 待付款订单、留给支付面板确认（结算页提交订单走 false，2026-11-28 起）。
+  Future<Order> checkoutFromCart(CartProvider cart, {String? couponTemplateId, String? addressId, bool payNow = true}) async {
     if (cart.items.isEmpty) throw StateError('empty cart');
 
     if (_cloudSync) {
       final order = await _api.createFromCart(
         couponTemplateId: couponTemplateId,
         addressId: addressId,
+        payNow: payNow,
       );
       _orders.insert(0, order);
       notifyListeners();
       return order;
     }
 
-    return addFromCart(cart.items, cart.totalPrice);
+    return addFromCart(cart.items, cart.totalPrice, status: payNow ? OrderStatus.paid : OrderStatus.pending);
   }
 
   Future<Order> checkoutDirect(
@@ -142,10 +145,12 @@ class OrderProvider extends ChangeNotifier {
     }
 
     final subtotal = items.fold(0.0, (sum, item) => sum + item.product.price * item.quantity);
-    return addFromCart(items, subtotal);
+    return addFromCart(items, subtotal, status: payNow ? OrderStatus.paid : OrderStatus.pending);
   }
 
-  Order addFromCart(List<CartItem> items, double total) {
+  // 本地（未登录云同步）时的下单兜底：状态按调用方的 payNow 决定，
+  // 待付款订单之后照样能被支付面板的 payOrder 翻成已付款。
+  Order addFromCart(List<CartItem> items, double total, {OrderStatus status = OrderStatus.paid}) {
     if (items.isEmpty) throw StateError('empty cart');
     final now = DateTime.now();
     final orderNo = 'QW${now.millisecondsSinceEpoch.toString().substring(5)}';
@@ -157,7 +162,7 @@ class OrderProvider extends ChangeNotifier {
           .toList(),
       total: total,
       subtotal: total,
-      status: OrderStatus.paid,
+      status: status,
       time: _formatTime(now),
     );
     _orders.insert(0, order);

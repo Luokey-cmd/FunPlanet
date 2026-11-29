@@ -12,6 +12,7 @@ import '../theme/feature_page_style.dart';
 import '../utils/coupon_utils.dart';
 import '../utils/snackbar_utils.dart';
 import '../widgets/feature_page_scaffold.dart';
+import '../widgets/pay_panel.dart';
 import '../widgets/product_thumbnail.dart';
 import 'coupon_picker_page.dart';
 import 'user_feature_sheets.dart';
@@ -163,12 +164,16 @@ class _CheckoutPageState extends State<CheckoutPage> {
     final orderProvider = context.read<OrderProvider>();
 
     try {
+      // 提交订单只生成待付款订单（payNow: false），付款必须走紧接着弹起的
+      // 统一支付面板让用户选微信/支付宝再确认——以前这里默认 payNow=true，
+      // 点提交就直接 paid，hx 2026-11-28 真机点名：说好的支付界面没出现。
       final Order order;
       if (widget.fromCart) {
         order = await orderProvider.checkoutFromCart(
           cart,
           couponTemplateId: _selectedCouponId,
           addressId: addressId,
+          payNow: false,
         );
         cart.clearCart();
       } else {
@@ -176,6 +181,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           widget.items,
           couponTemplateId: _selectedCouponId,
           addressId: addressId,
+          payNow: false,
         );
         for (final item in widget.items) {
           if (cart.quantityFor(item.product.id) > 0) {
@@ -193,14 +199,31 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
       if (!mounted) return;
       setState(() => _selectedCouponId = null);
+
+      // 订单已生成（待付款）：原地弹统一支付面板，用户选微信/支付宝
+      // 点「确认支付」才算付；关掉面板不付，订单留在待付款里、之后
+      // 在订单列表照样能付，两种收尾都要给用户一句明确的话。
+      Order? paidOrder;
+      await showPayPanel(
+        context,
+        order: order,
+        onPaid: (updated) => paidOrder = updated,
+      );
+      if (!mounted) return;
+      final paid = paidOrder != null;
       showTopSnackBar(
         context,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('下单成功！预计2-3天送达', style: FeaturePageStyle.bodyBold()),
+            Text(
+              paid ? '支付成功！预计2-3天送达' : '订单已提交，待付款',
+              style: FeaturePageStyle.bodyBold(),
+            ),
             Text('订单号：${order.orderNo}', style: FeaturePageStyle.secondary()),
+            if (!paid)
+              Text('可在「我的订单」里继续支付', style: FeaturePageStyle.secondary()),
             if (order.discount > 0)
               Text('优惠券已优惠 ¥${order.discount.toStringAsFixed(2)}', style: FeaturePageStyle.secondary()),
             if (order.promotionDiscount > 0)

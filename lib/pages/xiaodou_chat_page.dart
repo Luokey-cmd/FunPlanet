@@ -24,6 +24,7 @@ import '../services/voice_input_service.dart';
 import '../services/xiaodou_chat_service.dart';
 import '../utils/snackbar_utils.dart';
 import '../widgets/floating_ai_assistant.dart';
+import '../widgets/pay_panel.dart';
 import '../data/product_data.dart';
 import '../data/region_data.dart';
 import '../widgets/product_image.dart';
@@ -627,37 +628,66 @@ class _MessageListState extends State<_MessageList> with WidgetsBindingObserver 
   }
 }
 
-/// 清单卡里点「确认下单」：走订单原有的支付接口，付成后把清单
-/// 那条翻成已办好；付不成把原因如实弹给用户，订单仍是待付款、
-/// 可以去订单页再付。返回是否付成（卡片据此收起付款闸）。
+/// 清单卡里点「确认下单」：先弹全 App 统一的支付面板让用户选
+/// 微信/支付宝再确认（2026-11-28 补接：以前这里直接调支付接口、
+/// 点了就付成，和结算页一样漏了面板）。付成后把清单那条翻成
+/// 已办好；关掉面板不付返回 false，付款闸留着、订单仍是待付款。
+/// 返回是否付成（卡片据此收起付款闸）。
 Future<bool> _payAgentOrder(BuildContext context, int msgIndex, AgentAction action) async {
   final orderId = action.target['id'];
   if (orderId == null || orderId.isEmpty) return false;
-  try {
-    await context.read<OrderProvider>().payOrder(orderId);
-    if (!context.mounted) return true;
-    context.read<XiaodouChatProvider>().markActionPaid(msgIndex, action.id);
-    showTopSnackBar(
-      context,
-      content: Text(
-        '付款成功，订单备货中',
-        style: TextStyle(fontSize: AppScale.t(13), fontWeight: FontWeight.w600, color: Colors.white),
-      ),
-    );
-    return true;
-  } catch (e) {
-    if (context.mounted) {
+  final orders = context.read<OrderProvider>();
+  Order? order;
+  for (final o in orders.orders) {
+    if (o.id == orderId) order = o;
+  }
+  if (order == null) {
+    // 本地订单列表里找不到这张单（极少数）：没法给面板提供金额与
+    // 订单号，保持旧行为直接走支付接口，付不成如实报错。
+    try {
+      await orders.payOrder(orderId);
+      if (!context.mounted) return true;
+      context.read<XiaodouChatProvider>().markActionPaid(msgIndex, action.id);
       showTopSnackBar(
         context,
-        backgroundColor: const Color(0xFFDC2626),
         content: Text(
-          '付款没成：${e.toString().replaceFirst('Exception: ', '')}',
+          '付款成功，订单备货中',
           style: TextStyle(fontSize: AppScale.t(13), fontWeight: FontWeight.w600, color: Colors.white),
         ),
       );
+      return true;
+    } catch (e) {
+      if (context.mounted) {
+        showTopSnackBar(
+          context,
+          backgroundColor: const Color(0xFFDC2626),
+          content: Text(
+            '付款没成：${e.toString().replaceFirst('Exception: ', '')}',
+            style: TextStyle(fontSize: AppScale.t(13), fontWeight: FontWeight.w600, color: Colors.white),
+          ),
+        );
+      }
+      return false;
     }
-    return false;
   }
+  var paid = false;
+  await showPayPanel(
+    context,
+    order: order,
+    onPaid: (_) {
+      paid = true;
+      if (!context.mounted) return;
+      context.read<XiaodouChatProvider>().markActionPaid(msgIndex, action.id);
+      showTopSnackBar(
+        context,
+        content: Text(
+          '付款成功，订单备货中',
+          style: TextStyle(fontSize: AppScale.t(13), fontWeight: FontWeight.w600, color: Colors.white),
+        ),
+      );
+    },
+  );
+  return paid;
 }
 
 // 思考直播只看尾巴：全文可能很长，气泡里滚动显示最后一段即可，

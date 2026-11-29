@@ -4,17 +4,18 @@ import { SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "../lib/api";
 
-// 内容审核页：管 App 里三处用户能发内容的地方——AI 社区（动态+评论）、
-// AI 绘画、商品评价。带审核状态的内容可以「隐藏/恢复」（隐藏后 App 端
+// 内容审核页：管 App 里两处用户能发内容的地方——AI 社区（动态+评论）、
+// 商品评价。带审核状态的内容可以「隐藏/恢复」（隐藏后 App 端
 // 不再展示，数据还在）；评论没有状态字段，只能删除。删除是硬删除，
 // 不可恢复，点之前会二次确认。
+// （AI 绘画作品的审核入口 2026-11-28 按 hx 要求从后台删除：绘画是
+// 用户给自己生成的图、不公开展示，不再进审核台；服务端接口保留未动。）
 
-type TabKey = "posts" | "comments" | "artworks" | "reviews";
+type TabKey = "posts" | "comments" | "reviews";
 
 const tabs: { key: TabKey; label: string }[] = [
   { key: "posts", label: "社区动态" },
   { key: "comments", label: "社区评论" },
-  { key: "artworks", label: "AI 绘画" },
   { key: "reviews", label: "商品评价" },
 ];
 
@@ -72,7 +73,7 @@ export default function ModerationPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-moderation"] });
 
   const statusMutation = useMutation({
-    mutationFn: ({ kind, id, status }: { kind: "posts" | "artworks" | "reviews"; id: string; status: "visible" | "hidden" }) =>
+    mutationFn: ({ kind, id, status }: { kind: "posts" | "reviews"; id: string; status: "visible" | "hidden" }) =>
       adminApi.setModerationStatus(kind, id, status),
     onSuccess: (_d, vars) => {
       invalidate();
@@ -105,18 +106,13 @@ export default function ModerationPage() {
     queryFn: () => adminApi.moderationComments(keyword || undefined),
     enabled: tab === "comments",
   });
-  const artworksQuery = useQuery({
-    queryKey: ["admin-moderation", "artworks", statusFilter, keyword],
-    queryFn: () => adminApi.moderationArtworks({ status: statusFilter || undefined, keyword: keyword || undefined }),
-    enabled: tab === "artworks",
-  });
   const reviewsQuery = useQuery({
     queryKey: ["admin-moderation", "reviews", statusFilter, keyword],
     queryFn: () => adminApi.moderationReviews({ status: statusFilter || undefined, keyword: keyword || undefined }),
     enabled: tab === "reviews",
   });
 
-  const actionCell = (kind: "posts" | "artworks" | "reviews", id: string, status: string) => (
+  const actionCell = (kind: "posts" | "reviews", id: string, status: string) => (
     <div className="flex gap-2">
       <button
         onClick={() =>
@@ -145,7 +141,7 @@ export default function ModerationPage() {
       <div>
         <h2 className="text-lg font-semibold text-foreground">内容审核</h2>
         <p className="text-sm text-muted-foreground">
-          社区动态、评论、AI 绘画与商品评价都在这里管：隐藏后 App 里不再显示，删除不可恢复
+          社区动态、评论与商品评价都在这里管：隐藏后 App 里不再显示，删除不可恢复
         </p>
       </div>
 
@@ -276,44 +272,6 @@ export default function ModerationPage() {
                           删除
                         </button>
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
-        )}
-
-        {tab === "artworks" && (
-          artworksQuery.isLoading ? (
-            <p className="p-8 text-center text-muted-foreground">加载中…</p>
-          ) : (artworksQuery.data?.artworks ?? []).length === 0 ? (
-            <p className="p-8 text-center text-muted-foreground">暂无作品</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-border bg-muted/50">
-                    <th className={th}>作品</th>
-                    <th className={th}>作者</th>
-                    <th className={th}>提示词</th>
-                    <th className={th}>状态</th>
-                    <th className={th}>时间</th>
-                    <th className={th}>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(artworksQuery.data?.artworks ?? []).map((a) => (
-                    <tr key={a.id} className={`border-b border-border last:border-0 hover:bg-muted/30 ${a.status === "hidden" ? "opacity-60" : ""}`}>
-                      <td className={td}><Thumbs images={a.image ? [a.image] : []} /></td>
-                      <td className={td}><AuthorCell name={a.author} /></td>
-                      <td className={td}>
-                        <p className="text-sm text-foreground max-w-[280px] line-clamp-2" title={a.prompt}>{a.prompt}</p>
-                        {a.style && <p className="text-xs text-muted-foreground mt-0.5">风格：{a.style}</p>}
-                      </td>
-                      <td className={td}><StatusBadge status={a.status} /></td>
-                      <td className={`${td} text-sm text-muted-foreground whitespace-nowrap`}>{a.date}</td>
-                      <td className={td}>{actionCell("artworks", a.id, a.status)}</td>
                     </tr>
                   ))}
                 </tbody>
