@@ -116,3 +116,4 @@ migrate_working_dir/
 /server/scripts/remap-public-user-ids.js
 /backups/
 server/data/admin-audit-log.json
+.cursor/
